@@ -28,8 +28,21 @@ $ErrorActionPreference = 'Stop'
 $RepoRoot = Split-Path -Parent $PSScriptRoot
 $Image = 'minlag/mermaid-cli:latest'
 
+# mermaid-cli не переваривает UTF-8 BOM перед frontmatter «---» и падает с пустым
+# сообщением об ошибке. PowerShell Set-Content -Encoding utf8 добавляет BOM по умолчанию,
+# поэтому убираем его на месте — операция идемпотентная.
+function Remove-Bom {
+    param([string]$FilePath)
+    $bytes = [System.IO.File]::ReadAllBytes($FilePath)
+    if ($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF) {
+        [System.IO.File]::WriteAllBytes($FilePath, $bytes[3..($bytes.Length - 1)])
+    }
+}
+
 function Invoke-Mermaid {
     param([string]$WorkDir, [string]$InFile, [string]$OutFile)
+
+    Remove-Bom (Join-Path $WorkDir $InFile)
 
     # Контейнер запускается под uid 1000; монтируем рабочую директорию как /data.
     $mount = "$($WorkDir):/data"

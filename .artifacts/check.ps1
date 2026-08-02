@@ -105,6 +105,11 @@ function Invoke-MermaidLint {
     if (-not (Test-Path $dir)) { return @("нет директории $RelDir") }
     $bad = @()
     foreach ($f in (Get-ChildItem -Path $dir -Recurse -Filter *.mmd -File)) {
+        # mermaid-cli падает на UTF-8 BOM перед frontmatter — снимаем его перед рендером.
+        $bytes = [System.IO.File]::ReadAllBytes($f.FullName)
+        if ($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF) {
+            [System.IO.File]::WriteAllBytes($f.FullName, $bytes[3..($bytes.Length - 1)])
+        }
         $mount = "$($f.DirectoryName):/data"
         $outName = [System.IO.Path]::ChangeExtension($f.Name, 'png')
         $out = & docker run --rm -v $mount minlag/mermaid-cli:latest -i "/data/$($f.Name)" -o "/data/$outName" -b white -w 2400 --scale 2 2>&1
@@ -279,8 +284,9 @@ function Test-Task2 {
     Assert-That 'AC2.5' 'Показано >=3 сценарных потока' ($scCount -ge 3) "subgraph найдено: $scCount"
 
     $products = Read-Doc 'Task2/03-data-products.md'
-    $prodRows = Measure-TableRows $products 'DP-\d+'
-    $prodFull = Measure-TableRows $products '(?=.*DP-\d+)(?=.*(PII|ПДн|нет ПДн))'
+    # Учитываются только строки реестра — те, где DP-nn стоит в первой колонке.
+    $prodRows = Measure-TableRows $products '^\s*\|\s*DP-\d+'
+    $prodFull = Measure-TableRows $products '(?=^\s*\|\s*DP-\d+)(?=.*(PII|ПДн))'
     Assert-That 'AC2.6' 'Реестр data-продуктов >=8 записей с владельцем, SLA и PII-классом' `
     ($prodRows -ge 8 -and $prodRows -eq $prodFull -and $products -match 'SLA') `
     ("записей: $prodRows, с PII-классом: $prodFull")
