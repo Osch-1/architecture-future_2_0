@@ -288,3 +288,134 @@ resource "yandex_storage_bucket" "lakehouse" {
 
   depends_on = [yandex_resourcemanager_folder_iam_member.storage_admin]
 }
+
+# ============================================================================
+#  6. Вычислительные узлы
+# ============================================================================
+
+# Bastion — единственная машина с публичным адресом. Всё остальное доступно
+# только через него, поэтому её ресурсы сведены к минимуму.
+resource "yandex_compute_instance" "bastion" {
+  name        = "${local.prefix}-bastion"
+  description = "Точка входа администраторов в приватный сегмент платформы данных"
+  zone        = var.default_zone
+  platform_id = "standard-v3"
+  labels      = merge(local.common_labels, { role = "bastion" })
+
+  resources {
+    cores         = var.bastion.cores
+    memory        = var.bastion.memory_gb
+    core_fraction = var.bastion.core_fraction
+  }
+
+  boot_disk {
+    initialize_params {
+      image_id = data.yandex_compute_image.base.id
+      size     = var.bastion.disk_gb
+      type     = var.bastion.disk_type
+    }
+  }
+
+  network_interface {
+    subnet_id          = yandex_vpc_subnet.dmz.id
+    nat                = true
+    security_group_ids = [yandex_vpc_security_group.bastion.id]
+  }
+
+  metadata = {
+    ssh-keys           = "admin:${var.ssh_public_key}"
+    serial-port-enable = "0"
+  }
+}
+
+# Диски под кеш и промежуточные данные движка запросов. Вынесены отдельно от
+# загрузочных, чтобы пересоздание узла не уничтожало прогретый кеш.
+resource "yandex_compute_disk" "worker_data" {
+  count = var.query_engine.worker_count
+
+  name   = "${local.prefix}-trino-worker-${count.index + 1}-data"
+  type   = var.query_engine.data_disk_type
+  zone   = local.zones[count.index % length(local.zones)]
+  size   = var.query_engine.data_disk_gb
+  labels = merge(local.common_labels, { role = "trino-worker-data" })
+}
+
+resource "yandex_compute_instance" "trino_coordinator" {
+  name        = "${local.prefix}-trino-coordinator"
+  description = "Координатор движка запросов: планирование запросов портала самообслуживания"
+  zone        = local.zones[0]
+  platform_id = "standard-v3"
+  labels      = merge(local.common_labels, { role = "trino-coordinator" })
+
+  service_account_id = yandex_iam_service_account.data_plane.id
+
+  resources {
+    cores  = var.query_engine.coordinator_cores
+    memory = var.query_engine.coordinator_memory_gb
+  }
+
+  boot_disk {
+    initialize_params {
+      image_id = data.yandex_compute_image.base.id
+      size     = var.query_engine.boot_disk_gb
+      type     = "network-ssd"
+    }
+  }
+
+  network_interface {
+    subnet_id          = yandex_vpc_subnet.private[local.zones[0]].id
+    nat                = false
+    security_group_ids = [yandex_vpc_security_group.data_plane.id]
+  }
+
+  metadata = {
+    ssh-keys = "admin:${var.ssh_public_key}"
+  }
+}
+
+# Рабочие узлы разнесены по зонам и по умолчанию прерываемые: аналитическая
+# нагрузка переживает потерю узла, а экономия на прерываемых машинах кратная.
+resource "yandex_compute_instance" "trino_worker" {
+  count = var.query_engine.worker_count
+
+  name        = "${local.prefix}-trino-worker-${count.index + 1}"
+  description = "Рабочий узел движка запросов, зона ${local.zones[count.index % length(local.zones)]}"
+  zone        = local.zones[count.index % length(local.zones)]
+  platform_id = "standard-v3"
+  labels      = merge(local.common_labels, { role = "trino-worker" })
+
+  service_account_id = yandex_iam_service_account.data_plane.id
+
+  resources {
+    cores  = var.query_engine.worker_cores
+    memory = var.query_engine.worker_memory_gb
+  }
+
+  scheduling_policy {
+    preemptible = var.query_engine.worker_preemptible
+  }
+
+  boot_disk {
+    initialize_params {
+      image_id = data.yandex_compute_image.base.id
+      size     = var.query_engine.boot_disk_gb
+      type     = "network-ssd"
+    }
+  }
+
+  secondary_disk {
+    disk_id     = yandex_compute_disk.worker_data[count.index].id
+    auto_delete = false
+    device_name = "data"
+  }
+
+  network_interface {
+    subnet_id          = yandex_vpc_subnet.private[local.zones[count.index % length(local.zones)]].id
+    nat                = false
+    security_group_ids = [yandex_vpc_security_group.data_plane.id]
+  }
+
+  metadata = {
+    ssh-keys = "admin:${var.ssh_public_key}"
+  }
+}
