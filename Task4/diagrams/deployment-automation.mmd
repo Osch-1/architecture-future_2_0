@@ -1,0 +1,125 @@
+---
+title: "Диаграмма автоматизации развёртывания: что управляется Terraform, а что разворачивается вручную"
+---
+flowchart TB
+
+  subgraph MANUAL["🖐 Разворачивается ВРУЧНУЮ — вне Terraform"]
+    direction LR
+    M1["<b>Организация и billing-аккаунт</b><br/>создаются один раз человеком,<br/>требуют юридических действий"]
+    M2["<b>Облако и корневой каталог</b><br/>точка входа, от которой<br/>Terraform уже отталкивается"]
+    M3["<b>Аттестация закрытого сегмента</b><br/>организационно-правовая процедура<br/>под требуемый уровень защищённости"]
+    M4["<b>Федерация SSO и учётные записи</b><br/>подключение корпоративного<br/>поставщика удостоверений"]
+    M5["<b>Делегирование публичного домена</b><br/>изменение NS-записей<br/>у регистратора"]
+    M6["<b>Первичная загрузка секретов</b><br/>ключи и пароли кладутся в Lockbox<br/>человеком, в код не попадают"]
+    M7["<b>Приёмка службой ИБ</b><br/>согласование модели угроз<br/>и правил доступа"]
+    M8["<b>Физический канал до ЦОДа</b><br/>договор и кросс-коннект<br/>для гибридной связности"]
+  end
+
+  subgraph TF["⚙ Управляется TERRAFORM — Task4/main.tf"]
+    direction TB
+
+    subgraph TFNET["Сеть"]
+      direction LR
+      N1["<b>yandex_vpc_network</b><br/>сеть платформы данных"]
+      N2["<b>yandex_vpc_subnet</b> × 4<br/>DMZ + три приватные подсети<br/>по зонам доступности"]
+      N3["<b>yandex_vpc_gateway</b><br/>NAT-шлюз с общим<br/>исходящим адресом"]
+      N4["<b>yandex_vpc_route_table</b><br/>маршрут 0.0.0.0/0<br/>через NAT-шлюз"]
+      N5["<b>yandex_vpc_security_group</b> × 3<br/>bastion · data-plane · managed-db"]
+      N6["<b>yandex_dns_zone</b><br/>внутренняя зона имён<br/>+ yandex_dns_recordset"]
+    end
+
+    subgraph TFSEC["Доступы и ключи"]
+      direction LR
+      S1["<b>yandex_iam_service_account</b> × 2<br/>узлы платформы и управление<br/>объектным хранилищем"]
+      S2["<b>yandex_resourcemanager_folder_iam_member</b> × 3<br/>роли по принципу<br/>наименьших привилегий"]
+      S3["<b>yandex_iam_service_account_static_access_key</b><br/>ключ для протокола S3"]
+      S4["<b>yandex_kms_symmetric_key</b><br/>ключ шифрования данных<br/>с ротацией раз в 90 суток"]
+    end
+
+    subgraph TFSTORE["Хранилище"]
+      direction LR
+      B1["<b>yandex_storage_bucket</b> × 3<br/>слои bronze · silver · gold"]
+      B2["<b>lifecycle_rule</b><br/>перевод в холодный класс,<br/>срок хранения, отмена<br/>незавершённых загрузок"]
+      B3["<b>server_side_encryption</b><br/>шифрование при хранении<br/>ключом из KMS"]
+    end
+
+    subgraph TFCOMPUTE["Вычисления"]
+      direction LR
+      C1["<b>yandex_compute_instance</b> bastion<br/>2 ядра · 20 % · 2 ГБ<br/>единственный публичный адрес"]
+      C2["<b>yandex_compute_instance</b> координатор<br/>4 ядра · 16 ГБ · network-ssd"]
+      C3["<b>yandex_compute_instance</b> × 3 воркера<br/>8 ядер · 32 ГБ · прерываемые,<br/>разнесены по зонам"]
+      C4["<b>yandex_compute_disk</b> × 3<br/>200 ГБ network-ssd под кеш,<br/>переживают пересоздание узла"]
+      C5["<b>data.yandex_compute_image</b><br/>образ загрузочного диска<br/>по семейству"]
+    end
+
+    subgraph TFMANAGED["Управляемые сервисы"]
+      direction LR
+      G1["<b>yandex_mdb_clickhouse_cluster_v2</b><br/>горячие витрины, три хоста<br/>по зонам доступности"]
+      G2["<b>random_password</b><br/>пароль администратора<br/>кластера витрин"]
+    end
+  end
+
+  subgraph OUTOFSCOPE["📦 За рамками этой конфигурации"]
+    direction LR
+    O1["<b>Прикладной софт на узлах</b><br/>Trino, Airflow, dbt —<br/>Ansible и CI/CD"]
+    O2["<b>Схемы данных и модели</b><br/>таблицы Iceberg, dbt-модели —<br/>пайплайны доменов"]
+    O3["<b>Дашборды и отчёты</b><br/>портал и BI —<br/>продуктовые команды"]
+  end
+
+  M1 --> M2
+  M2 ==>|"folder_id и cloud_id<br/>передаются в переменных"| TF
+  M6 -.->|"секреты подставляются<br/>в переменные окружения"| TF
+  M8 -.->|"канал терминируется<br/>в созданную сеть"| N1
+  M3 -.->|"ограничения периметра<br/>реализуются группами<br/>безопасности"| N5
+  M4 -.->|"права выдаются<br/>федеративным группам"| S2
+  M5 -.->|"публичная зона<br/>вне конфигурации"| N6
+
+  N1 --> N2
+  N3 --> N4 --> N2
+  N2 --> C1
+  N2 --> C2
+  N2 --> C3
+  N5 --> C1
+  N5 --> C2
+  N5 --> C3
+  N5 --> G1
+  N2 --> G1
+  N6 --> C2
+
+  S1 --> S2
+  S1 --> S3
+  S3 --> B1
+  S4 --> B3 --> B1
+  B2 --> B1
+  S1 --> C2
+  S1 --> C3
+  S4 -.->|"шифрование данных<br/>узлов и витрин"| G1
+  G2 --> G1
+
+  C5 --> C1
+  C5 --> C2
+  C5 --> C3
+  C4 --> C3
+
+  TF ==>|"terraform apply создаёт<br/>инфраструктуру"| OUTOFSCOPE
+
+  classDef manual fill:#b35900,stroke:#7a3c00,color:#ffffff
+  classDef tfres fill:#438dd5,stroke:#2e6295,color:#ffffff
+  classDef tfstore fill:#1168bd,stroke:#0b4884,color:#ffffff
+  classDef tfsec fill:#0b6e4f,stroke:#074c37,color:#ffffff
+  classDef outscope fill:#999999,stroke:#6b6b6b,color:#ffffff
+
+  class M1,M2,M3,M4,M5,M6,M7,M8 manual
+  class N1,N2,N3,N4,N5,N6,C1,C2,C3,C4,C5,G1,G2 tfres
+  class B1,B2,B3 tfstore
+  class S1,S2,S3,S4 tfsec
+  class O1,O2,O3 outscope
+
+  style MANUAL fill:#fdf3ee,stroke:#b35900,stroke-width:3px,stroke-dasharray: 6 4
+  style TF fill:#eef5fc,stroke:#1168bd,stroke-width:3px
+  style OUTOFSCOPE fill:#f2f2f2,stroke:#999999,stroke-dasharray: 4 4
+  style TFNET fill:#e7f0fa,stroke:#438dd5
+  style TFSEC fill:#eef8f3,stroke:#0b6e4f
+  style TFSTORE fill:#e3edf9,stroke:#1168bd
+  style TFCOMPUTE fill:#e7f0fa,stroke:#438dd5
+  style TFMANAGED fill:#e7f0fa,stroke:#438dd5
