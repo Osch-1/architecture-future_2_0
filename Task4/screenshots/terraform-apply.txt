@@ -1,0 +1,41 @@
+﻿> terraform apply tfplan   (Task4/local-stand)
+==============================================================================
+docker_image.minio: Creating...
+docker_volume.lakehouse_data: Creating...
+docker_network.lakehouse: Creating...
+random_password.minio: Creating...
+docker_volume.lakehouse_data: Creation complete after 0s [id=future20-local-lakehouse-data]
+random_password.minio: Creation complete after 0s [id=none]
+docker_image.minio: Creation complete after 0s [id=sha256:a1ea29fa28355559ef137d71fc570e508a214ec84ff8083e39bc5428980b015eminio/minio:RELEASE.2025-04-22T22-12-26Z]
+docker_network.lakehouse: Creation complete after 2s [id=f64e6b15d49041b00c8f6319f5bbcfb1c8b26532d735be9672731f0d29d036f6]
+docker_container.minio: Creating...
+docker_container.minio: Creation complete after 1s [id=1bf1f32926afd7639d3fc0a228e73a7ae9157a6103612340875634aaaca46cfc]
+
+Apply complete! Resources: 5 added, 0 changed, 0 destroyed.
+
+Outputs:
+
+console_url = "http://localhost:19001"
+lakehouse_buckets = [
+  "future20-local-lakehouse-bronze",
+  "future20-local-lakehouse-silver",
+  "future20-local-lakehouse-gold",
+]
+network_cidr = "172.28.10.0/24"
+network_name = "future20-local-lakehouse-net"
+s3_endpoint = "http://localhost:19000"
+storage_access_key = <sensitive>
+storage_container = "future20-local-lakehouse-storage"
+storage_secret_key = <sensitive>
+volume_name = "future20-local-lakehouse-data"
+
+
+> Проверка работоспособности после apply
+==============================================================================
+GET http://localhost:19000/minio/health/live  ->  HTTP 200
+
+> docker exec future20-local-lakehouse-storage ls -1 /data
+future20-local-lakehouse-bronze
+future20-local-lakehouse-gold
+future20-local-lakehouse-silver
+

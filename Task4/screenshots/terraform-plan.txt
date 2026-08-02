@@ -1,0 +1,188 @@
+﻿> terraform plan   (Task4/local-stand)
+==============================================================================
+
+Terraform used the selected providers to generate the following execution
+plan. Resource actions are indicated with the following symbols:
+  + create
+
+Terraform will perform the following actions:
+
+  # docker_container.minio will be created
+  + resource "docker_container" "minio" {
+      + attach                                      = false
+      + bridge                                      = (known after apply)
+      + command                                     = [
+          + "mkdir -p /data/future20-local-lakehouse-bronze /data/future20-local-lakehouse-silver /data/future20-local-lakehouse-gold && exec minio server /data --console-address ':9001'",
+        ]
+      + container_logs                              = (known after apply)
+      + container_read_refresh_timeout_milliseconds = 15000
+      + entrypoint                                  = [
+          + "/bin/sh",
+          + "-c",
+        ]
+      + env                                         = (sensitive value)
+      + exit_code                                   = (known after apply)
+      + hostname                                    = (known after apply)
+      + id                                          = (known after apply)
+      + image                                       = (known after apply)
+      + init                                        = (known after apply)
+      + ipc_mode                                    = (known after apply)
+      + log_driver                                  = (known after apply)
+      + logs                                        = false
+      + memory_reservation                          = 0
+      + must_run                                    = true
+      + name                                        = "future20-local-lakehouse-storage"
+      + network_data                                = (known after apply)
+      + network_mode                                = "bridge"
+      + read_only                                   = false
+      + remove_volumes                              = true
+      + restart                                     = "unless-stopped"
+      + rm                                          = false
+      + runtime                                     = (known after apply)
+      + security_opts                               = (known after apply)
+      + shm_size                                    = (known after apply)
+      + start                                       = true
+      + stdin_open                                  = false
+      + stop_signal                                 = (known after apply)
+      + stop_timeout                                = (known after apply)
+      + tty                                         = false
+      + wait                                        = false
+      + wait_timeout                                = 60
+
+      + healthcheck (known after apply)
+
+      + labels {
+          + label = "env"
+          + value = "local"
+        }
+      + labels {
+          + label = "managed_by"
+          + value = "terraform"
+        }
+      + labels {
+          + label = "project"
+          + value = "future20"
+        }
+      + labels {
+          + label = "stand"
+          + value = "local-lakehouse"
+        }
+
+      + networks_advanced {
+          + aliases      = []
+          + name         = "future20-local-lakehouse-net"
+            # (3 unchanged attributes hidden)
+        }
+
+      + ports {
+          + external = 19000
+          + internal = 9000
+          + ip       = "0.0.0.0"
+          + protocol = "tcp"
+        }
+      + ports {
+          + external = 19001
+          + internal = 9001
+          + ip       = "0.0.0.0"
+          + protocol = "tcp"
+        }
+
+      + volumes {
+          + container_path = "/data"
+          + volume_name    = "future20-local-lakehouse-data"
+            # (2 unchanged attributes hidden)
+        }
+    }
+
+  # docker_image.minio will be created
+  + resource "docker_image" "minio" {
+      + id           = (known after apply)
+      + image_id     = (known after apply)
+      + keep_locally = true
+      + name         = "minio/minio:RELEASE.2025-04-22T22-12-26Z"
+      + repo_digest  = (known after apply)
+    }
+
+  # docker_network.lakehouse will be created
+  + resource "docker_network" "lakehouse" {
+      + driver      = "bridge"
+      + id          = (known after apply)
+      + internal    = (known after apply)
+      + ipam_driver = "default"
+      + name        = "future20-local-lakehouse-net"
+      + options     = (known after apply)
+      + scope       = (known after apply)
+
+      + ipam_config {
+          + subnet   = "172.28.10.0/24"
+            # (2 unchanged attributes hidden)
+        }
+
+      + labels {
+          + label = "managed_by"
+          + value = "terraform"
+        }
+      + labels {
+          + label = "project"
+          + value = "future20"
+        }
+    }
+
+  # docker_volume.lakehouse_data will be created
+  + resource "docker_volume" "lakehouse_data" {
+      + driver     = (known after apply)
+      + id         = (known after apply)
+      + mountpoint = (known after apply)
+      + name       = "future20-local-lakehouse-data"
+
+      + labels {
+          + label = "project"
+          + value = "future20"
+        }
+      + labels {
+          + label = "role"
+          + value = "lakehouse-storage"
+        }
+    }
+
+  # random_password.minio will be created
+  + resource "random_password" "minio" {
+      + bcrypt_hash = (sensitive value)
+      + id          = (known after apply)
+      + length      = 20
+      + lower       = true
+      + min_lower   = 0
+      + min_numeric = 0
+      + min_special = 0
+      + min_upper   = 0
+      + number      = true
+      + numeric     = true
+      + result      = (sensitive value)
+      + special     = false
+      + upper       = true
+    }
+
+Plan: 5 to add, 0 to change, 0 to destroy.
+
+Changes to Outputs:
+  + console_url        = "http://localhost:19001"
+  + lakehouse_buckets  = [
+      + "future20-local-lakehouse-bronze",
+      + "future20-local-lakehouse-silver",
+      + "future20-local-lakehouse-gold",
+    ]
+  + network_cidr       = "172.28.10.0/24"
+  + network_name       = "future20-local-lakehouse-net"
+  + s3_endpoint        = "http://localhost:19000"
+  + storage_access_key = (sensitive value)
+  + storage_container  = "future20-local-lakehouse-storage"
+  + storage_secret_key = (sensitive value)
+  + volume_name        = "future20-local-lakehouse-data"
+
+─────────────────────────────────────────────────────────────────────────────
+
+Saved the plan to: tfplan
+
+To perform exactly these actions, run the following command to apply:
+    terraform apply "tfplan"
+

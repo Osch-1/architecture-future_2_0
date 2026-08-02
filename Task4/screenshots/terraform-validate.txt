@@ -1,0 +1,10 @@
+﻿> terraform validate   (Task4 — конфигурация Yandex Cloud)
+==============================================================================
+Success! The configuration is valid.
+
+
+> terraform validate   (Task4/local-stand — локальный стенд)
+==============================================================================
+Success! The configuration is valid.
+
+
