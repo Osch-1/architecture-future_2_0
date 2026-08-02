@@ -206,3 +206,15 @@ resource "yandex_iam_service_account_static_access_key" "storage_admin" {
   service_account_id = yandex_iam_service_account.storage_admin.id
   description        = "Статический ключ для работы Terraform с Object Storage по протоколу S3"
 }
+
+# ============================================================================
+#  4. Ключ шифрования данных
+# ============================================================================
+
+resource "yandex_kms_symmetric_key" "lakehouse" {
+  name              = "${local.prefix}-kms-lakehouse"
+  description       = "Ключ шифрования данных Data Lakehouse при хранении"
+  default_algorithm = "AES_256"
+  rotation_period   = "${var.kms_rotation_days * 24}h"
+  labels            = local.common_labels
+}
