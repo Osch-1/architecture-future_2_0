@@ -78,3 +78,94 @@ resource "yandex_vpc_subnet" "private" {
   route_table_id = yandex_vpc_route_table.private.id
   labels         = local.common_labels
 }
+
+# ============================================================================
+#  2. Группы безопасности: минимально необходимый доступ
+# ============================================================================
+
+resource "yandex_vpc_security_group" "bastion" {
+  name        = "${local.prefix}-sg-bastion"
+  description = "Bastion: SSH только с адресов администраторов"
+  network_id  = yandex_vpc_network.main.id
+  labels      = local.common_labels
+
+  ingress {
+    protocol       = "TCP"
+    description    = "SSH с рабочих мест администраторов"
+    v4_cidr_blocks = var.admin_allowed_cidrs
+    port           = 22
+  }
+
+  egress {
+    protocol       = "ANY"
+    description    = "Исходящий трафик без ограничений"
+    v4_cidr_blocks = ["0.0.0.0/0"]
+  }
+}
+
+resource "yandex_vpc_security_group" "data_plane" {
+  name        = "${local.prefix}-sg-data-plane"
+  description = "Узлы движка запросов: доступ только изнутри сети и с bastion"
+  network_id  = yandex_vpc_network.main.id
+  labels      = local.common_labels
+
+  ingress {
+    protocol          = "TCP"
+    description       = "SSH только с bastion-хоста"
+    security_group_id = yandex_vpc_security_group.bastion.id
+    port              = 22
+  }
+
+  ingress {
+    protocol       = "TCP"
+    description    = "HTTP-интерфейс координатора Trino изнутри сети"
+    v4_cidr_blocks = values(var.subnets)
+    port           = 8080
+  }
+
+  ingress {
+    protocol       = "ANY"
+    description    = "Обмен между узлами кластера"
+    v4_cidr_blocks = values(var.subnets)
+  }
+
+  ingress {
+    protocol       = "TCP"
+    description    = "Доступ из собственного ЦОДа на время миграции"
+    v4_cidr_blocks = var.onprem_cidrs
+    port           = 8080
+  }
+
+  egress {
+    protocol       = "ANY"
+    description    = "Исходящий трафик через NAT-шлюз"
+    v4_cidr_blocks = ["0.0.0.0/0"]
+  }
+}
+
+resource "yandex_vpc_security_group" "managed_db" {
+  name        = "${local.prefix}-sg-managed-db"
+  description = "Управляемые кластеры: доступ только от узлов платформы данных"
+  network_id  = yandex_vpc_network.main.id
+  labels      = local.common_labels
+
+  ingress {
+    protocol          = "TCP"
+    description       = "Нативный протокол ClickHouse от узлов платформы"
+    security_group_id = yandex_vpc_security_group.data_plane.id
+    port              = 9440
+  }
+
+  ingress {
+    protocol          = "TCP"
+    description       = "HTTPS-интерфейс ClickHouse от узлов платформы"
+    security_group_id = yandex_vpc_security_group.data_plane.id
+    port              = 8443
+  }
+
+  egress {
+    protocol       = "ANY"
+    description    = "Исходящий трафик"
+    v4_cidr_blocks = ["0.0.0.0/0"]
+  }
+}
