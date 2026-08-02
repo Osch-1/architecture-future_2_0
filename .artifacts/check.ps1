@@ -491,8 +491,10 @@ function Test-Task5 {
     $missReq = @($reqs | Where-Object { $readme -notmatch $_ })
     Assert-That 'AC5.2' 'В README есть матрица трассируемости требований ТЗ' ($hasMatrix -and $missReq.Count -eq 0) ("нет: " + ($missReq -join ', '))
 
+    # Кеш скачанных провайдеров Terraform в репозиторий не попадает и содержит
+    # чужие markdown-файлы — исключаем его из обхода вместе со служебной директорией.
     $allDocs = @(Get-ChildItem -Path $RepoRoot -Recurse -Filter *.md -File |
-        Where-Object { $_.FullName -notlike '*\.artifacts\*' } |
+        Where-Object { $_.FullName -notlike '*\.artifacts\*' -and $_.FullName -notlike '*\.terraform\*' } |
         ForEach-Object { $_.FullName.Substring($RepoRoot.Length + 1) })
     $questions = @()
     foreach ($d in $allDocs) {
