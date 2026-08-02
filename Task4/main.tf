@@ -481,3 +481,25 @@ resource "random_password" "clickhouse" {
   # Из набора исключены символы, ломающие строки подключения.
   override_special = "!#%*-_=+"
 }
+
+# ============================================================================
+#  8. Внутренняя зона DNS
+# ============================================================================
+
+resource "yandex_dns_zone" "internal" {
+  name        = "${local.prefix}-dns-internal"
+  description = "Внутренняя зона имён платформы данных"
+  zone        = var.dns_zone
+  public      = false
+  labels      = local.common_labels
+
+  private_networks = [yandex_vpc_network.main.id]
+}
+
+resource "yandex_dns_recordset" "trino" {
+  zone_id = yandex_dns_zone.internal.id
+  name    = "trino.${var.dns_zone}"
+  type    = "A"
+  ttl     = 300
+  data    = [yandex_compute_instance.trino_coordinator.network_interface.0.ip_address]
+}
