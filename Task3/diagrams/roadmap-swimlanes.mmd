@@ -1,0 +1,59 @@
+---
+title: "Дорожки работ по командам: кто что делает на каждом этапе"
+---
+flowchart LR
+
+  subgraph L1["🏛 Архитектурная группа и ИБ"]
+    direction LR
+    A1["<b>H1</b><br/>Архитектурное решение,<br/>границы доменов,<br/>классификация данных"]
+    A2["<b>H2</b><br/>Модель доступа,<br/>приёмка шлюза<br/>обезличивания"]
+    A3["<b>H3</b><br/>Учения по восстановлению,<br/>аудит доступа"]
+    A4["<b>H4</b><br/>Приёмка портала,<br/>стандарт подключения<br/>партнёров"]
+    A1 --> A2 --> A3 --> A4
+  end
+
+  subgraph L2["🟦 Платформенная команда данных (D7)"]
+    direction LR
+    P1["<b>H1</b><br/>Landing zone, сеть,<br/>слой загрузки,<br/>прототип lakehouse"]
+    P2["<b>H2</b><br/>Каталог, движки,<br/>семантический слой,<br/>политики доступа"]
+    P3["<b>H3</b><br/>Отказоустойчивость,<br/>регламент обслуживания<br/>таблиц, контроль затрат"]
+    P4["<b>H4</b><br/>Самообслуживаемое<br/>подключение доменов,<br/>эксплуатация"]
+    P1 --> P2 --> P3 --> P4
+  end
+
+  subgraph L3["🟩 Доменные команды"]
+    direction LR
+    D1L["<b>H1</b><br/>Назначение владельцев,<br/>черновые контракты,<br/>обучение"]
+    D2L["<b>H2</b><br/>D3 и D5 публикуют<br/>первые data-продукты"]
+    D3L["<b>H3</b><br/>D2, D4, D6 публикуют<br/>продукты, переносят<br/>отчётность"]
+    D4L["<b>H4</b><br/>Все домены в новой<br/>архитектуре, подключение<br/>D8 Pharma"]
+    D1L --> D2L --> D3L --> D4L
+  end
+
+  subgraph L4["🟧 Команда легаси и портала"]
+    direction LR
+    L1a["<b>H1</b><br/>Инвентаризация портфеля,<br/>распределение по 7R"]
+    L2a["<b>H2</b><br/>MVP портала<br/>для пилотной группы"]
+    L3a["<b>H3</b><br/>Перевод маршрутов шины,<br/>вывод логики из<br/>хранимых процедур"]
+    L4a["<b>H4</b><br/>Портал в продуктиве,<br/>легаси-DWH выведено<br/>из критического пути"]
+    L1a --> L2a --> L3a --> L4a
+  end
+
+  A1 ~~~ P1
+  P1 ~~~ D1L
+  D1L ~~~ L1a
+
+  classDef arch fill:#08427b,stroke:#052e56,color:#ffffff
+  classDef plat fill:#1168bd,stroke:#0b4884,color:#ffffff
+  classDef dom fill:#0b6e4f,stroke:#074c37,color:#ffffff
+  classDef leg fill:#b35900,stroke:#7a3c00,color:#ffffff
+
+  class A1,A2,A3,A4 arch
+  class P1,P2,P3,P4 plat
+  class D1L,D2L,D3L,D4L dom
+  class L1a,L2a,L3a,L4a leg
+
+  style L1 fill:#f7f9fb,stroke:#08427b
+  style L2 fill:#eef5fc,stroke:#1168bd
+  style L3 fill:#eef8f3,stroke:#0b6e4f
+  style L4 fill:#fdf3ee,stroke:#b35900

@@ -1,0 +1,61 @@
+---
+title: "C4 уровень 2 (Containers) — AS-IS. Текущий ландшафт «Будущее 2.0» с отметками проблемных мест"
+---
+flowchart LR
+
+  subgraph SRC["⬜ Операционные источники"]
+    SR["<b>Источники</b><br/>[External]<br/>Медоборудование · кассы · банковское ядро ·<br/>HR · склад · внешние партнёры"]
+  end
+
+  subgraph PEOPLE["👤 Пользователи"]
+    U1["<b>Врач и оператор клиники</b><br/>Работает только через десктоп-клиент"]
+    U2["<b>Аналитик и бизнес-пользователь</b><br/>Заказывает отчёт заявкой,<br/>сам ничего построить не может"]
+    U3["<b>Центральная DWH-команда</b><br/>Единственный, кто меняет модель и логику"]
+  end
+
+  subgraph ASIS["🏢 Текущий ландшафт"]
+    PB["<b>Клиент операторов клиник</b><br/>[Container: PowerBuilder]<br/>❗P-09 узкая экспертиза, десктоп,<br/>жёстко связан с моделью DWH"]
+    BI["<b>BI-слой</b><br/>[Container: Power BI + кастомизации]<br/>❗P-08 логика метрик продублирована,<br/>цифры расходятся"]
+    ESB["<b>Интеграционная шина</b><br/>[Container: Apache Camel ESB]<br/>❗P-10 единая точка отказа,<br/>очередь изменений, point-to-point"]
+    DWH[("<b>Корпоративное DWH</b><br/>[ContainerDb: MS SQL Server 2008, сотни ТБ]<br/>❗P-01 бизнес-логика в хранимых процедурах<br/>❗P-02 ПО вне поддержки вендора<br/>❗P-03 OLTP и OLAP на одном инстансе<br/>❗P-11 медданные, ПДн и финданные в одной схеме")]
+    ETL["<b>ETL-процедуры</b><br/>[Container: T-SQL, SQL Agent]<br/>❗P-04 schema-on-write,<br/>новое поле в отчёте — недели"]
+    FIN["<b>Финтех-сервисы</b><br/>[Container: Golang, Java]<br/>❗P-01 часть логики финтеха живёт в DWH"]
+    AI["<b>ИИ-сервисы для медданных</b><br/>[Container: Python]<br/>❗P-01 подготовка признаков живёт в DWH"]
+  end
+
+  subgraph OUT["⬜ Внешние потребители"]
+    RG["<b>Регуляторы</b><br/>[External]<br/>ЦБ РФ · Росздравнадзор · РКН"]
+  end
+
+  U1 -->|"ODBC напрямую в DWH"| PB
+  PB -->|"Прямые запросы и записи, T-SQL"| DWH
+  U2 -->|"Заявка на новый отчёт<br/>(срок — недели) ❗P-06"| U3
+  U3 -->|"Правит трансформации ❗P-07"| ETL
+  U2 -->|"Смотрит готовый отчёт<br/>(часы на построение) ❗P-03"| BI
+  BI -->|"Тянет данные и пересчитывает метрики"| DWH
+
+  SR -->|"Файлы, JMS, HTTP"| ESB
+  ESB -->|"Складывает всё в одно хранилище"| DWH
+  ETL -->|"Трансформации внутри хранилища ❗P-05"| DWH
+
+  FIN -->|"Интеграции через шину"| ESB
+  FIN -->|"Обращается к бизнес-логике в DWH ❗P-01"| DWH
+  AI -->|"Выгружает медданные и признаки ❗P-11"| DWH
+  DWH -->|"Регуляторная отчётность"| RG
+
+  classDef person fill:#08427b,stroke:#052e56,color:#ffffff
+  classDef container fill:#438dd5,stroke:#2e6295,color:#ffffff
+  classDef pain fill:#b35900,stroke:#7a3c00,color:#ffffff
+  classDef critical fill:#8b0000,stroke:#5a0000,color:#ffffff
+  classDef external fill:#999999,stroke:#6b6b6b,color:#ffffff
+
+  class U1,U2,U3 person
+  class FIN,AI,ETL container
+  class PB,BI,ESB pain
+  class DWH critical
+  class SR,RG external
+
+  style ASIS fill:#fdf3ee,stroke:#b35900,stroke-width:2px
+  style PEOPLE fill:#f7f9fb,stroke:#08427b,stroke-dasharray: 4 4
+  style SRC fill:#f2f2f2,stroke:#999999,stroke-dasharray: 4 4
+  style OUT fill:#f2f2f2,stroke:#999999,stroke-dasharray: 4 4

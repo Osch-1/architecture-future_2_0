@@ -1,0 +1,110 @@
+---
+title: "C4 уровень 2 (Containers) — TO-BE. «Будущее 2.0» через год: Data Mesh поверх Data Lakehouse в Yandex Cloud"
+---
+flowchart LR
+
+%% Нотация C4: Person · Container · ContainerDb · External System · System Boundary.
+%% Расшифровка контейнеров и легенда — в Task1/02-target-architecture.md
+
+  subgraph EXT["⬜ Легаси и внешние системы"]
+    X1["<b>Легаси-ландшафт</b><br/>[External]<br/>DWH MS SQL 2008 · ESB Camel · PowerBuilder"]
+    X3["<b>Регуляторы</b><br/>[External]<br/>ЦБ РФ · Росздравнадзор · РКН"]
+  end
+
+  subgraph CLOSED["🟥 D1 · Закрытый медицинский контур (аттестованный сегмент, УЗ-2)"]
+    C1["<b>Медицинская ИС</b><br/>[Container: Go/Java, Managed PostgreSQL]<br/>Медкарты, истории болезни — BS-4"]
+    C2[("<b>Хранилище медданных</b><br/>[ContainerDb: Object Storage + KMS]<br/>⛔ НЕ входит в витрину данных")]
+    C4S["<b>ИИ-инференс над медданными</b><br/>[Container: Python, DataSphere]<br/>Модель приезжает к данным — BS-4"]
+    C3["<b>Шлюз обезличивания</b><br/>[Container: Python, псевдонимизация]<br/>Единственный выход наружу"]
+  end
+
+  subgraph DOMAINS["🟦 Домены — производители data-продуктов"]
+    D2["<b>D2 Customer · MDM и согласия</b><br/>[Container: Go, Iceberg]<br/>Единый ID клиента — BS-6"]
+    D3["<b>D3 Fintech</b><br/>[Container: Golang/Java, Iceberg]<br/>Счета, платежи, кредиты — BS-3"]
+    D4["<b>D4 AI/ML</b><br/>[Container: Python, Feature Store]<br/>Признаки и метрики моделей — BS-4"]
+    D5["<b>D5 Clinic Operations</b><br/>[Container: Java, Iceberg]<br/>Персонал, склад, расписание — BS-1"]
+    D6["<b>D6 Corporate Finance</b><br/>[Container: dbt, Iceberg]<br/>Консолидация P&L — BS-6"]
+    D89["<b>D8 Pharma · D9 MedDevice</b><br/>[Container: план, тот же контракт]<br/>Новый домен за недели — BS-5"]
+  end
+
+  subgraph PLATFORM["🟦 D7 · Платформа данных (self-serve, Yandex Cloud)"]
+    I1["<b>Слой загрузки</b><br/>[Container: Kafka, Debezium CDC, Data Transfer]<br/>CDC без остановки бизнеса"]
+    L1[("<b>Lakehouse</b><br/>[ContainerDb: Object Storage + Iceberg + Parquet]<br/>bronze / silver / gold, ACID, time travel — BS-1")]
+    I2["<b>Оркестрация и трансформации</b><br/>[Container: Airflow, dbt, Great Expectations]<br/>Пайплайны и тесты качества как код — BS-1"]
+    G2["<b>Каталог данных</b><br/>[Container: Iceberg REST Catalog, DataHub]<br/>Схемы, владельцы, lineage — BS-5"]
+    G3["<b>Governance и безопасность</b><br/>[Container: RLS/CLS, KMS, контракты данных]<br/>Политики применяются вычислимо — BS-2"]
+    G1["<b>Движки запросов</b><br/>[Container: Trino/Dremio, Managed ClickHouse]<br/>Ad-hoc SQL и горячие витрины — BS-1"]
+  end
+
+  subgraph PORTAL["🟩 Портал самообслуживания — «витрина данных»"]
+    P3["<b>Сервис доступа</b><br/>[Container: IAM/SSO, ABAC, RLS/CLS]<br/>Строго в пределах уровня доступа — BS-2"]
+    P2["<b>Семантический слой</b><br/>[Container: метрики как код]<br/>Одно определение показателя — BS-6"]
+    P1["<b>Конструктор отчётов</b><br/>[Container: React SPA]<br/>Любые срезы, свои отчёты — BS-2"]
+  end
+
+  subgraph USERS["👤 Пользователи (C4 Person)"]
+    U1["<b>Бизнес-пользователь домена</b><br/>Строит отчёт сам — BS-2"]
+    U2["<b>Руководство группы</b><br/>Сквозные KPI — BS-6"]
+    U3["<b>Инженер доменной команды</b><br/>Публикует data-продукт"]
+    U4["<b>Врач и оператор клиники</b><br/>Ведёт медкарту — BS-4"]
+    X2["<b>Внешние потребители BI</b><br/>[External: DataLens, Power BI, ноутбуки]"]
+  end
+
+%% ---- Закрытый контур ----
+  C1 --> C2
+  C4S --> C2
+  C1 ==>|"только через шлюз"| C3
+  C3 ==>|"⚠ наружу ТОЛЬКО обезличенные<br/>агрегаты и события (Kafka)"| I1
+  C4S -->|"метрики качества и дрейфа"| D4
+  U4 --> C1
+
+%% ---- Легаси ----
+  X1 -->|"CDC и историческая выгрузка<br/>на время миграции (Debezium)"| I1
+
+%% ---- Домены публикуют data-продукты ----
+  D2 -->|"Iceberg"| L1
+  D3 -->|"Iceberg"| L1
+  D4 -->|"Iceberg"| L1
+  D5 -->|"Iceberg"| L1
+  D6 -->|"Iceberg"| L1
+  D89 -.->|"стандартный контракт данных"| L1
+  D6 -->|"регуляторная отчётность"| X3
+
+%% ---- Платформа ----
+  I1 -->|"пишет в bronze"| L1
+  I2 -->|"строит silver и gold"| L1
+  G3 -->|"политики, классификация, retention"| L1
+  G3 -->|"lineage и владельцы"| G2
+  G1 -->|"читает Iceberg-таблицы"| L1
+  G1 -->|"резолвит снапшот"| G2
+  U3 -->|"регистрирует контракт (CI/CD)"| G2
+
+%% ---- Портал ----
+  G1 --> P3 --> P2 --> P1
+  U1 -->|"HTTPS"| P1
+  U2 -->|"HTTPS"| P1
+  X2 -.->|"те же метрики, без дублирования логики"| P2
+
+%% ---- Стили C4 ----
+  classDef person fill:#08427b,stroke:#052e56,color:#ffffff
+  classDef container fill:#438dd5,stroke:#2e6295,color:#ffffff
+  classDef db fill:#1168bd,stroke:#0b4884,color:#ffffff
+  classDef closedNode fill:#8b0000,stroke:#5a0000,color:#ffffff
+  classDef gate fill:#b35900,stroke:#7a3c00,color:#ffffff
+  classDef portalNode fill:#0b6e4f,stroke:#074c37,color:#ffffff
+  classDef external fill:#999999,stroke:#6b6b6b,color:#ffffff
+
+  class U1,U2,U3,U4 person
+  class G1,G2,G3,I1,I2,D2,D3,D4,D5,D6,D89,C1,C4S container
+  class L1 db
+  class C2 closedNode
+  class C3 gate
+  class P1,P2,P3 portalNode
+  class X1,X2,X3 external
+
+  style CLOSED fill:#fff0f0,stroke:#8b0000,stroke-width:3px,stroke-dasharray: 6 4
+  style PLATFORM fill:#eef5fc,stroke:#1168bd,stroke-width:2px
+  style PORTAL fill:#eef8f3,stroke:#0b6e4f,stroke-width:2px
+  style DOMAINS fill:#f4f8fd,stroke:#438dd5,stroke-width:2px
+  style EXT fill:#f2f2f2,stroke:#999999,stroke-dasharray: 4 4
+  style USERS fill:#f7f9fb,stroke:#08427b,stroke-dasharray: 4 4

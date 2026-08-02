@@ -1,0 +1,98 @@
+---
+title: "Сетевая топология платформы данных в Yandex Cloud"
+---
+flowchart LR
+
+  subgraph INTERNET["🌐 Интернет"]
+    ADM["Рабочие места администраторов<br/>203.0.113.0/24<br/>единственный источник SSH"]
+    PKG["Репозитории пакетов<br/>и API облака"]
+  end
+
+  subgraph ONPREM["🏢 Собственный ЦОД (переходный период)"]
+    LEG["Легаси-ландшафт<br/>172.16.0.0/16<br/>DWH MS SQL 2008 · ESB Camel"]
+  end
+
+  subgraph VPC["☁ VPC future20-prod-net"]
+
+    subgraph DMZ["Публичная подсеть DMZ · 10.10.0.0/24 · зона a"]
+      BAS["<b>bastion</b><br/>2 ядра · 20 % · 2 ГБ · 20 ГБ HDD<br/>публичный адрес<br/>группа sg-bastion"]
+    end
+
+    subgraph ZA["Приватная подсеть · 10.10.1.0/24 · зона ru-central1-a"]
+      CRD["<b>trino-coordinator</b><br/>4 ядра · 16 ГБ · 30 ГБ SSD<br/>без публичного адреса"]
+      W1["<b>trino-worker-1</b><br/>8 ядер · 32 ГБ · прерываемый<br/>+ диск данных 200 ГБ SSD"]
+      CH1["<b>ClickHouse host</b><br/>горячие витрины"]
+    end
+
+    subgraph ZB["Приватная подсеть · 10.10.2.0/24 · зона ru-central1-b"]
+      W2["<b>trino-worker-2</b><br/>8 ядер · 32 ГБ · прерываемый<br/>+ диск данных 200 ГБ SSD"]
+      CH2["<b>ClickHouse host</b><br/>горячие витрины"]
+    end
+
+    subgraph ZD["Приватная подсеть · 10.10.3.0/24 · зона ru-central1-d"]
+      W3["<b>trino-worker-3</b><br/>8 ядер · 32 ГБ · прерываемый<br/>+ диск данных 200 ГБ SSD"]
+      CH3["<b>ClickHouse host</b><br/>горячие витрины"]
+    end
+
+    NAT["<b>NAT-шлюз</b><br/>общий исходящий адрес<br/>для всех приватных подсетей"]
+    RT["<b>Таблица маршрутизации</b><br/>0.0.0.0/0 → NAT-шлюз<br/>привязана к трём приватным подсетям"]
+    DNS["<b>Внутренняя зона DNS</b><br/>data.future20.internal"]
+  end
+
+  subgraph SERVICES["🔐 Сервисы облака (доступ по внутренним адресам)"]
+    OBJ[("<b>Object Storage</b><br/>bronze · silver · gold<br/>шифрование ключом KMS")]
+    KMS["<b>KMS</b><br/>ключ шифрования данных"]
+  end
+
+  ADM ==>|"SSH 22<br/>только с разрешённых CIDR"| BAS
+  BAS -->|"SSH 22<br/>внутрь приватных подсетей"| CRD
+  BAS --> W1
+  BAS --> W2
+  BAS --> W3
+
+  LEG <-.->|"VPN / Interconnect<br/>поток изменений и трафик<br/>ещё не переехавших систем"| VPC
+
+  CRD -->|"обмен внутри кластера"| W1
+  CRD --> W2
+  CRD --> W3
+
+  W1 -->|"чтение Iceberg по S3"| OBJ
+  W2 --> OBJ
+  W3 --> OBJ
+  CRD -->|"HTTPS 8443 / TCP 9440"| CH1
+  CRD --> CH2
+  CRD --> CH3
+
+  OBJ -.->|"ключ шифрования"| KMS
+
+  RT --> NAT
+  W1 -->|"исходящий трафик"| RT
+  W2 --> RT
+  W3 --> RT
+  CRD --> RT
+  NAT ==>|"единственный путь наружу<br/>из приватных подсетей"| PKG
+
+  CRD -.->|"A-запись trino"| DNS
+
+  classDef ext fill:#999999,stroke:#6b6b6b,color:#ffffff
+  classDef bastion fill:#b35900,stroke:#7a3c00,color:#ffffff
+  classDef node fill:#438dd5,stroke:#2e6295,color:#ffffff
+  classDef netsvc fill:#08427b,stroke:#052e56,color:#ffffff
+  classDef store fill:#1168bd,stroke:#0b4884,color:#ffffff
+  classDef legacy fill:#8b0000,stroke:#5a0000,color:#ffffff
+
+  class ADM,PKG ext
+  class BAS bastion
+  class CRD,W1,W2,W3,CH1,CH2,CH3 node
+  class NAT,RT,DNS netsvc
+  class OBJ,KMS store
+  class LEG legacy
+
+  style VPC fill:#eef5fc,stroke:#1168bd,stroke-width:3px
+  style DMZ fill:#fdf3ee,stroke:#b35900,stroke-width:2px
+  style ZA fill:#e7f0fa,stroke:#438dd5
+  style ZB fill:#e7f0fa,stroke:#438dd5
+  style ZD fill:#e7f0fa,stroke:#438dd5
+  style INTERNET fill:#f2f2f2,stroke:#999999,stroke-dasharray: 4 4
+  style ONPREM fill:#fff0f0,stroke:#8b0000,stroke-dasharray: 6 4
+  style SERVICES fill:#eef8f3,stroke:#0b6e4f
