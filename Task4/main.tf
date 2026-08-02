@@ -218,3 +218,73 @@ resource "yandex_kms_symmetric_key" "lakehouse" {
   rotation_period   = "${var.kms_rotation_days * 24}h"
   labels            = local.common_labels
 }
+
+# ============================================================================
+#  5. Object Storage: слои Data Lakehouse
+# ============================================================================
+
+resource "yandex_storage_bucket" "lakehouse" {
+  for_each = var.lakehouse_layers
+
+  bucket     = "${local.prefix}-lakehouse-${each.key}"
+  access_key = yandex_iam_service_account_static_access_key.storage_admin.access_key
+  secret_key = yandex_iam_service_account_static_access_key.storage_admin.secret_key
+
+  # Публичного доступа нет ни на чтение, ни на листинг: в бакетах лежат
+  # персональные и банковские данные.
+  anonymous_access_flags {
+    read = false
+    list = false
+  }
+
+  # Версионирование включаем только для gold: для таблиц Iceberg версии уже
+  # ведёт сам табличный формат, и версионирование бакета молча удваивает счёт.
+  versioning {
+    enabled = each.value.versioning
+  }
+
+  server_side_encryption_configuration {
+    rule {
+      apply_server_side_encryption_by_default {
+        kms_master_key_id = yandex_kms_symmetric_key.lakehouse.id
+        sse_algorithm     = "aws:kms"
+      }
+    }
+  }
+
+  # Перевод холодных данных в дешёвый класс хранения — самая быстро окупающаяся
+  # оптимизация на сотнях терабайт.
+  lifecycle_rule {
+    id      = "cold-storage"
+    enabled = true
+
+    transition {
+      days          = each.value.days_to_cold
+      storage_class = "COLD"
+    }
+  }
+
+  dynamic "lifecycle_rule" {
+    for_each = each.value.days_to_expire > 0 ? [1] : []
+
+    content {
+      id      = "retention"
+      enabled = true
+
+      expiration {
+        days = each.value.days_to_expire
+      }
+    }
+  }
+
+  # Незавершённые составные загрузки — типовой источник «данных, за которые
+  # платят, но которых никто не видит».
+  lifecycle_rule {
+    id      = "abort-incomplete-uploads"
+    enabled = true
+
+    abort_incomplete_multipart_upload_days = 7
+  }
+
+  depends_on = [yandex_resourcemanager_folder_iam_member.storage_admin]
+}
