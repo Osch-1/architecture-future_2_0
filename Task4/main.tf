@@ -419,3 +419,65 @@ resource "yandex_compute_instance" "trino_worker" {
     ssh-keys = "admin:${var.ssh_public_key}"
   }
 }
+
+# ============================================================================
+#  7. Управляемый кластер горячих витрин
+# ============================================================================
+
+resource "yandex_mdb_clickhouse_cluster_v2" "marts" {
+  count = var.enable_clickhouse ? 1 : 0
+
+  name                = "${local.prefix}-ch-marts"
+  description         = "Горячие витрины регулярной отчётности под портал самообслуживания"
+  environment         = var.env == "prod" ? "PRODUCTION" : "PRESTABLE"
+  version             = var.clickhouse.version
+  network_id          = yandex_vpc_network.main.id
+  security_group_ids  = [yandex_vpc_security_group.managed_db.id]
+  deletion_protection = var.env == "prod"
+  labels              = local.common_labels
+
+  # Базы и пользователи создаются через SQL, вне Terraform: доступы выдаются
+  # доменам по заявке и меняются чаще, чем инфраструктура.
+  admin_password          = random_password.clickhouse.result
+  sql_database_management = true
+  sql_user_management     = true
+
+  clickhouse = {
+    resources = {
+      resource_preset_id = var.clickhouse.resource_preset_id
+      disk_type_id       = var.clickhouse.disk_type_id
+      disk_size          = var.clickhouse.disk_size_gb
+    }
+  }
+
+  # Резервные копии снимаются ночью, когда аналитическая нагрузка минимальна.
+  backup_window_start = {
+    hours   = 2
+    minutes = 0
+  }
+
+  # Окно обслуживания задаётся явно, чтобы минорные обновления провайдера
+  # не пришлись на закрытие отчётного периода.
+  maintenance_window {
+    type = "WEEKLY"
+    day  = "SUN"
+    hour = 3
+  }
+
+  # Хосты разнесены по зонам: отказ одной зоны не останавливает витрины.
+  hosts = {
+    for zone in local.zones : zone => {
+      type             = "CLICKHOUSE"
+      zone             = zone
+      subnet_id        = yandex_vpc_subnet.private[zone].id
+      assign_public_ip = false
+    }
+  }
+}
+
+resource "random_password" "clickhouse" {
+  length  = 24
+  special = true
+  # Из набора исключены символы, ломающие строки подключения.
+  override_special = "!#%*-_=+"
+}
