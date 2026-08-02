@@ -35,7 +35,7 @@ function Invoke-Mermaid {
     $mount = "$($WorkDir):/data"
     $stderr = & docker run --rm -v $mount $Image `
         -i "/data/$InFile" -o "/data/$OutFile" `
-        -b transparent -w 2400 --scale 2 2>&1
+        -b white -w 2400 --scale 2 2>&1
     if ($LASTEXITCODE -ne 0) {
         throw "mermaid-cli failed for '$InFile':`n$stderr"
     }

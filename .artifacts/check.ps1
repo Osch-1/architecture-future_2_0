@@ -60,8 +60,10 @@ function Test-Files {
 }
 
 # Резолв относительных markdown-ссылок внутри набора файлов.
+# -WithinTaskOnly пропускает ссылки на соседние задания: на промежуточных шагах
+# они ещё не созданы, а их целостность целиком проверяет AC5.1a на финальном шаге.
 function Get-BrokenLinks {
-    param([string[]]$RelPaths)
+    param([string[]]$RelPaths, [switch]$WithinTaskOnly)
     $broken = @()
     foreach ($p in $RelPaths) {
         $full = Join-Path $RepoRoot $p
@@ -73,6 +75,7 @@ function Get-BrokenLinks {
             if (-not $target) { $target = $m.Groups[2].Value }
             if (-not $target) { continue }
             if ($target -match '^(https?:|mailto:|#)') { continue }
+            if ($WithinTaskOnly -and $target -match '^\.\./Task\d') { continue }
             $clean = ($target -split '#')[0]
             if (-not $clean) { continue }
             $resolved = Join-Path $dir $clean
@@ -104,7 +107,7 @@ function Invoke-MermaidLint {
     foreach ($f in (Get-ChildItem -Path $dir -Recurse -Filter *.mmd -File)) {
         $mount = "$($f.DirectoryName):/data"
         $outName = [System.IO.Path]::ChangeExtension($f.Name, 'png')
-        $out = & docker run --rm -v $mount minlag/mermaid-cli:latest -i "/data/$($f.Name)" -o "/data/$outName" -b transparent -w 2400 --scale 2 2>&1
+        $out = & docker run --rm -v $mount minlag/mermaid-cli:latest -i "/data/$($f.Name)" -o "/data/$outName" -b white -w 2400 --scale 2 2>&1
         if ($LASTEXITCODE -ne 0) { $bad += "$($f.Name): $out" }
     }
     return $bad
@@ -204,8 +207,9 @@ function Test-Task1 {
     ("в тексте: $($bsInArch.Count), на схеме: $($bsOnDiagram.Count)")
 
     $problems = Read-Doc 'Task1/03-problems.md'
-    $rows = Measure-TableRows $problems 'P-\d+'
-    $rowsWithBs = Measure-TableRows $problems '(?=.*P-\d+)(?=.*BS-\d)'
+    # Учитываются только строки каталога проблем — те, где P-nn стоит в первой колонке.
+    $rows = Measure-TableRows $problems '^\s*\|\s*P-\d+'
+    $rowsWithBs = Measure-TableRows $problems '(?=^\s*\|\s*P-\d+)(?=.*BS-\d)'
     Assert-That 'AC1.5' 'Таблица проблем >=12 строк, в каждой указан BS' `
     ($rows -ge 12 -and $rows -eq $rowsWithBs) `
     ("строк: $rows, из них с BS: $rowsWithBs")
@@ -224,7 +228,7 @@ function Test-Task1 {
     $missGoals = @($goalMarkers | Where-Object { $prio -notmatch $_ })
     Assert-That 'AC1.7' 'Приоритеты связаны с целями бизнеса' ($missGoals.Count -eq 0) ("нет упоминаний: " + ($missGoals -join ', '))
 
-    $broken = Get-BrokenLinks $files
+    $broken = Get-BrokenLinks $files -WithinTaskOnly
     Assert-That 'AC1.8' 'Все внутренние ссылки Task1 резолвятся' ($broken.Count -eq 0) ($broken -join '; ')
 }
 
