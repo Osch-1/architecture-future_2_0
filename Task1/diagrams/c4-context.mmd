@@ -1,0 +1,58 @@
+---
+title: "C4 уровень 1 (System Context) — «Будущее 2.0», целевое состояние через год"
+---
+flowchart LR
+
+  subgraph PEOPLE["👤 Акторы (C4 Person)"]
+    A1["<b>Пациент / клиент</b><br/>Медицинские и финансовые услуги,<br/>управление согласиями"]
+    A2["<b>Врач и оператор клиники</b><br/>Приём, медкарта, назначения — BS-4"]
+    A3["<b>Бизнес-пользователь домена</b><br/>Строит отчёты сам — BS-1, BS-2"]
+    A4["<b>Руководство группы</b><br/>Сквозные показатели — BS-6"]
+    A5["<b>Инженер доменной команды</b><br/>Публикует data-продукты — BS-3, BS-5"]
+  end
+
+  subgraph ENT["🏢 Группа «Будущее 2.0»"]
+    S1["<b>Закрытый медицинский контур (D1)</b><br/>[Software System]<br/>Медкарты, истории болезни, исследования.<br/>⛔ Не входит в витрину данных — BS-4"]
+    S2["<b>Платформа данных и портал<br/>самообслуживания (D7)</b><br/>[Software System]<br/>Data Mesh поверх Data Lakehouse —<br/>BS-1, BS-2, BS-6"]
+    S3["<b>Финтех-сервисы (D3)</b><br/>[Software System]<br/>Счета, платежи, кредиты, скоринг — BS-3"]
+    S4["<b>ИИ-сервисы для медицины (D4)</b><br/>[Software System]<br/>Диагностика, инференс, мониторинг качества — BS-4"]
+    S5["<b>Легаси-ландшафт</b><br/>[Software System, выводится]<br/>DWH MS SQL 2008 · ESB Camel · PowerBuilder"]
+  end
+
+  subgraph OUT["⬜ Внешние системы"]
+    E1["<b>Фарма-партнёры (D8)</b><br/>[External]<br/>Номенклатура, партии, поставки — BS-5"]
+    E2["<b>Производитель медэлектроники (D9)</b><br/>[External]<br/>Телеметрия и сервис оборудования — BS-5"]
+    E3["<b>Регуляторы</b><br/>[External]<br/>ЦБ РФ · Росздравнадзор · Роскомнадзор"]
+  end
+
+  A1 --> S1
+  A1 --> S3
+  A2 --> S1
+  A3 -->|"Конструирует отчёты, HTTPS"| S2
+  A4 -->|"Сводные показатели, HTTPS"| S2
+  A5 -->|"Публикует data-продукты, CI/CD"| S2
+
+  S1 ==>|"⚠ только обезличенные<br/>агрегаты и события"| S2
+  S3 -->|"Data-продукты домена"| S2
+  S4 -->|"Метрики моделей и признаки"| S2
+  S4 -->|"Инференс внутри периметра"| S1
+  S5 -.->|"CDC и историческая выгрузка<br/>на время миграции"| S2
+  E1 -.->|"Data-продукты партнёра"| S2
+  E2 -.->|"Телеметрия оборудования"| S2
+  S2 -->|"Регуляторная отчётность"| E3
+
+  classDef person fill:#08427b,stroke:#052e56,color:#ffffff
+  classDef system fill:#1168bd,stroke:#0b4884,color:#ffffff
+  classDef closedSys fill:#8b0000,stroke:#5a0000,color:#ffffff
+  classDef legacySys fill:#b35900,stroke:#7a3c00,color:#ffffff
+  classDef external fill:#999999,stroke:#6b6b6b,color:#ffffff
+
+  class A1,A2,A3,A4,A5 person
+  class S2,S3,S4 system
+  class S1 closedSys
+  class S5 legacySys
+  class E1,E2,E3 external
+
+  style ENT fill:#eef5fc,stroke:#1168bd,stroke-width:2px
+  style PEOPLE fill:#f7f9fb,stroke:#08427b,stroke-dasharray: 4 4
+  style OUT fill:#f2f2f2,stroke:#999999,stroke-dasharray: 4 4
