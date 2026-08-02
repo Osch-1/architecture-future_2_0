@@ -169,3 +169,40 @@ resource "yandex_vpc_security_group" "managed_db" {
     v4_cidr_blocks = ["0.0.0.0/0"]
   }
 }
+
+# ============================================================================
+#  3. Сервисные аккаунты и права: принцип наименьших привилегий
+# ============================================================================
+
+resource "yandex_iam_service_account" "data_plane" {
+  name        = "${local.prefix}-sa-data-plane"
+  description = "Сервисный аккаунт узлов платформы данных: доступ к бакетам озера и к ключу шифрования"
+}
+
+resource "yandex_iam_service_account" "storage_admin" {
+  name        = "${local.prefix}-sa-storage-admin"
+  description = "Сервисный аккаунт для управления бакетами Object Storage из Terraform"
+}
+
+resource "yandex_resourcemanager_folder_iam_member" "data_plane_storage" {
+  folder_id = var.folder_id
+  role      = "storage.editor"
+  member    = "serviceAccount:${yandex_iam_service_account.data_plane.id}"
+}
+
+resource "yandex_resourcemanager_folder_iam_member" "data_plane_kms" {
+  folder_id = var.folder_id
+  role      = "kms.keys.encrypterDecrypter"
+  member    = "serviceAccount:${yandex_iam_service_account.data_plane.id}"
+}
+
+resource "yandex_resourcemanager_folder_iam_member" "storage_admin" {
+  folder_id = var.folder_id
+  role      = "storage.admin"
+  member    = "serviceAccount:${yandex_iam_service_account.storage_admin.id}"
+}
+
+resource "yandex_iam_service_account_static_access_key" "storage_admin" {
+  service_account_id = yandex_iam_service_account.storage_admin.id
+  description        = "Статический ключ для работы Terraform с Object Storage по протоколу S3"
+}
